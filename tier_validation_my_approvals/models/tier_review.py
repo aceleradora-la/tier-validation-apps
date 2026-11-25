@@ -45,6 +45,13 @@ class TierReview(models.Model):
         "(filtrar status='approved' para evitar sesgo por los ceros).",
     )
 
+    partner_names = fields.Char(
+        string="Contacto / Proveedor",
+        compute="_compute_partner_names",
+        help="Contacto o proveedor del documento (la factura, la orden de compra, "
+        "el expediente...), para poder decidir sin abrirlo.",
+    )
+
     @api.depends("model")
     def _compute_res_model_id(self):
         IrModel = self.env["ir.model"].sudo()
@@ -79,6 +86,38 @@ class TierReview(models.Model):
                 sequences = document._get_sequences_to_approve(user)
             for review in reviews:
                 review.can_review_mine = review.sequence in sequences
+
+    def _compute_partner_names(self):
+        # Sin depends: el contacto vive en el documento y puede cambiar.
+        for (model, res_id), reviews in self.grouped(
+            lambda r: (r.model, r.res_id)
+        ).items():
+            document = self._my_approvals_document_sudo(model, res_id)
+            partners = self._my_approvals_partners_of(document)
+            names = partners.commercial_partner_id.mapped("name")
+            # Sin repetir y en el orden del documento.
+            reviews.partner_names = ", ".join(dict.fromkeys(filter(None, names))) or False
+
+    @api.model
+    def _my_approvals_partners_of(self, document):
+        """Contacto o proveedor de un documento (en sudo) para la bandeja.
+
+        El documento puede definir `_my_approvals_partners()` (p. ej. el
+        expediente toma el proveedor de sus órdenes de compra). Si no, se usa su
+        `partner_id` (facturas, órdenes de compra) o el contacto de su
+        `employee_id` (rendiciones de gastos).
+        """
+        Partner = self.env["res.partner"]
+        if document is None:
+            return Partner
+        if hasattr(document, "_my_approvals_partners"):
+            return document._my_approvals_partners()
+        for name, comodel in (("partner_id", "res.partner"), ("employee_id", "hr.employee")):
+            field = document._fields.get(name)
+            if field and field.type == "many2one" and field.comodel_name == comodel:
+                value = document[name]
+                return value if comodel == "res.partner" else value.work_contact_id
+        return Partner
 
     @api.model
     def _search_can_review_mine(self, operator, value):

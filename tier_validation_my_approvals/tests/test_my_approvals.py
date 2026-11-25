@@ -50,6 +50,33 @@ class TestMyApprovalsSetup(TransactionCase):
     def test_res_model_id(self):
         self.assertEqual(self.review.res_model_id.model, "res.partner")
 
+    def test_partner_names_without_contact(self):
+        # res.partner no tiene partner_id ni employee_id: la columna queda vacía.
+        self.assertFalse(self.review.partner_names)
+
+    def test_partner_names_from_partner_id(self):
+        # Un documento con partner_id (como una factura) muestra su empresa.
+        company = self.env["res.partner"].create({"name": "Proveedor SA", "is_company": True})
+        contact = self.env["res.partner"].create({"name": "Ana", "parent_id": company.id})
+        document = new_test_user(self.env, login="my_approvals_doc", partner_id=contact.id)
+        definition = self.env["tier.definition"].create(
+            {
+                "name": "Mis aprobaciones contacto",
+                "model_id": self.env["ir.model"]._get("res.users").id,
+                "review_type": "individual",
+                "reviewer_id": self.user.id,
+            }
+        )
+        review = self.env["tier.review"].create(
+            {
+                "model": "res.users",
+                "res_id": document.id,
+                "definition_id": definition.id,
+                "status": "pending",
+            }
+        )
+        self.assertEqual(review.with_user(self.user).partner_names, "Proveedor SA")
+
     def test_document_without_tier_validation(self):
         # res.partner no tiene tier validation: no hay turno ni se puede aprobar.
         review = self.review.with_user(self.user)
