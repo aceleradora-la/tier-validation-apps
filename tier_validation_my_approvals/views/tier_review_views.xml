@@ -22,6 +22,9 @@
                 <field name="res_model_id" string="Tipo" options="{'no_open': True}"/>
                 <field name="res_name" string="Documento"/>
                 <field name="partner_names" optional="show"/>
+                <field name="document_currency_id" column_invisible="1"/>
+                <field name="document_amount" optional="show"
+                       invisible="not document_currency_id"/>
                 <field name="name" string="Nivel"/>
                 <field name="sequence" string="Secuencia" optional="hide"/>
                 <field name="display_status" string="Estado"/>
@@ -66,6 +69,8 @@
                         <group>
                             <field name="res_model_id" string="Tipo" options="{'no_open': True}"/>
                             <field name="partner_names" invisible="not partner_names"/>
+                            <field name="document_currency_id" invisible="1"/>
+                            <field name="document_amount" invisible="not document_currency_id"/>
                             <field name="name" string="Nivel"/>
                             <field name="sequence" string="Secuencia"/>
                             <field name="todo_by" string="Aprueba"/>

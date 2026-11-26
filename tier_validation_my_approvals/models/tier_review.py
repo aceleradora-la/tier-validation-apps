@@ -51,6 +51,18 @@ class TierReview(models.Model):
         help="Contacto o proveedor del documento (la factura, la orden de compra, "
         "el expediente...), para poder decidir sin abrirlo.",
     )
+    document_amount = fields.Monetary(
+        string="Importe",
+        compute="_compute_document_amount",
+        currency_field="document_currency_id",
+        help="Importe del documento (total de la factura, de la rendición, "
+        "de la solicitud de gasto...), para poder decidir sin abrirlo.",
+    )
+    document_currency_id = fields.Many2one(
+        comodel_name="res.currency",
+        string="Moneda del documento",
+        compute="_compute_document_amount",
+    )
 
     @api.depends("model")
     def _compute_res_model_id(self):
@@ -118,6 +130,38 @@ class TierReview(models.Model):
                 value = document[name]
                 return value if comodel == "res.partner" else value.work_contact_id
         return Partner
+
+    def _compute_document_amount(self):
+        # Sin depends, como el contacto: el importe vive en el documento.
+        for (model, res_id), reviews in self.grouped(
+            lambda r: (r.model, r.res_id)
+        ).items():
+            document = self._my_approvals_document_sudo(model, res_id)
+            amount, currency = self._my_approvals_amount_of(document)
+            reviews.document_amount = amount
+            reviews.document_currency_id = currency
+
+    @api.model
+    def _my_approvals_amount_of(self, document):
+        """Importe y moneda de un documento (en sudo) para la bandeja.
+
+        El documento puede definir `_my_approvals_amount()`, que devuelve
+        `(importe, moneda)` (p. ej. la solicitud de gasto elige entre el
+        preventivo y el definitivo). Si no, se usa su `amount_total` (facturas,
+        órdenes de compra) o su `total_amount` (rendiciones de gastos), con la
+        moneda del propio campo. Sin importe, `(0.0, moneda vacía)`.
+        """
+        Currency = self.env["res.currency"]
+        if document is None:
+            return 0.0, Currency
+        if hasattr(document, "_my_approvals_amount"):
+            return document._my_approvals_amount()
+        for name in ("amount_total", "total_amount"):
+            field = document._fields.get(name)
+            if field and field.type == "monetary":
+                currency = document[field.get_currency_field(document)]
+                return document[name], currency
+        return 0.0, Currency
 
     @api.model
     def _search_can_review_mine(self, operator, value):

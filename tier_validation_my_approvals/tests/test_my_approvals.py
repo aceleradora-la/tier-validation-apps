@@ -54,6 +54,11 @@ class TestMyApprovalsSetup(TransactionCase):
         # res.partner no tiene partner_id ni employee_id: la columna queda vacía.
         self.assertFalse(self.review.partner_names)
 
+    def test_document_amount_without_amount(self):
+        # res.partner no tiene importe: sin moneda, la vista oculta la celda.
+        self.assertFalse(self.review.document_currency_id)
+        self.assertEqual(self.review.document_amount, 0.0)
+
     def test_partner_names_from_partner_id(self):
         # Un documento con partner_id (como una factura) muestra su empresa.
         company = self.env["res.partner"].create({"name": "Proveedor SA", "is_company": True})
